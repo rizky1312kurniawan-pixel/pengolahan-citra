@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kematangan Pisang · HSV &amp; Morfologi</title>
+<style>
+:root{--bg:#faf7ec;--card:#fff;--ink:#2b2a22;--muted:#75725f;--line:#e8e2c8;--accent:#f5c518;--accent-ink:#3a2f00;--bar-bg:#f1edd9;--err:#b3261e}
+:root[data-theme="dark"]{--bg:#16150f;--card:#211f16;--ink:#f2efdd;--muted:#a7a38b;--line:#37341f;--accent:#f5c518;--accent-ink:#2a2200;--bar-bg:#2c2a1b;--err:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:0}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line)}
+header h1{font-size:1.25rem}header p{margin:2px 0 0;color:var(--muted);font-size:.85rem}
+button{font:inherit;cursor:pointer}
+.tema{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:20px;padding:20px 24px;max-width:1500px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+aside .card+.card{margin-top:16px}
+aside h2,.panel h2,.card>h2{font-size:1.02rem;margin-bottom:10px}
+.ctrl{margin-bottom:14px}.ctrl label{display:flex;justify-content:space-between;font-size:.88rem}
+.ctrl output{font-weight:600}input[type=range]{width:100%;accent-color:var(--accent)}
+.legenda{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.legenda li{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:start;font-size:.85rem}
+.legenda small{display:block;color:var(--muted)}
+.sw{width:18px;height:18px;border-radius:5px;margin-top:2px;border:1px solid rgba(0,0,0,.2)}
+#drop{display:block;border:2px dashed var(--accent);border-radius:16px;padding:26px 16px;text-align:center;cursor:pointer;background:var(--card)}
+#drop.over{background:var(--bar-bg)}#drop strong{font-family:Georgia,serif;font-size:1.1rem}
+#drop span{display:block;color:var(--muted);font-size:.88rem}#nama{margin-top:6px;font-weight:600;word-break:break-all}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#err{display:none;margin-top:12px;padding:10px 14px;border:1px solid var(--err);color:var(--err);border-radius:12px}
+.panels{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px;position:relative}
+.panel img{width:100%;border-radius:10px;background:#000;display:block;min-height:120px;object-fit:contain;max-height:420px}
+.kosong{color:var(--muted);padding:40px 8px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+.status{display:inline-block;padding:6px 16px;border-radius:999px;font-weight:700;font-size:1.15rem;color:#222;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}td{padding:5px 2px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.waktu{color:var(--muted);font-size:.82rem;margin-top:8px}
+.bar-row{display:grid;grid-template-columns:130px 1fr 60px;gap:10px;align-items:center;margin:8px 0;font-size:.88rem}
+.bar-track{height:22px;background:var(--bar-bg);border-radius:8px;overflow:hidden}
+.bar{height:100%;width:0;border-radius:8px;transition:width .4s}
+.bar-row b{text-align:right;font-variant-numeric:tabular-nums}
+details{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:10px}
+summary{cursor:pointer;font-weight:600}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.pair figure{margin:0}.pair img{width:100%;border-radius:8px;background:#000}.pair figcaption{font-size:.82rem;color:var(--muted);margin-top:4px}
+#loading{position:fixed;top:0;left:0;right:0;height:4px;background:var(--accent);transform-origin:left;display:none;animation:ld 1s infinite ease-in-out}
+@keyframes ld{0%{transform:scaleX(0)}50%{transform:scaleX(.7)}100%{transform:scaleX(1);opacity:.3}}
+.sibuk .panels,.sibuk #grafik{opacity:.55}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}.panels{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="loading" role="progressbar" aria-label="Memproses"></div>
+<header>
+  <div><h1>Kematangan Pisang</h1><p>Ruang warna HSV dan operasi morfologi, 6 tingkat kematangan</p></div>
+  <button class="tema" id="tema" type="button">Tema gelap</button>
+</header>
+<div class="layout">
+  <aside>
+    <div class="card">
+      <h2>Parameter</h2>
+      {% set lbl = {'ukuran':'Ukuran citra (px)','gauss':'Kernel Gaussian','morf':'Kernel morfologi','sat_latar':'Ambang saturasi latar'} %}
+      {% for k,b in batas.items() %}
+      <div class="ctrl"><label for="{{k}}">{{lbl[k]}} <output id="o_{{k}}">{{b[3]}}</output></label>
+        <input type="range" id="{{k}}" data-param min="{{b[0]}}" max="{{b[1]}}" step="{{2 if b[2] else 1}}" value="{{b[3]}}"></div>
+      {% endfor %}
+    </div>
+    <div class="card">
+      <h2>Legenda warna masking</h2>
+      <ul class="legenda">
+        {% for k in kelas %}<li><span class="sw" style="background:{{k.warna}}"></span><span>{{k.nama}}<small>{{k.rentang}}</small></span></li>{% endfor %}
+      </ul>
+    </div>
+  </aside>
+  <main>
+    <label id="drop" for="file">
+      <strong>Tarik citra pisang ke sini, atau klik untuk memilih</strong>
+      <span>JPG atau PNG, maksimal 10 MB</span>
+      <div id="nama"></div>
+    </label>
+    <input type="file" id="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+    <div id="err" role="alert"></div>
+
+    <section class="panels">
+      <div class="card panel"><h2>Citra asli</h2><div id="p_asli" class="kosong">Belum ada citra</div></div>
+      <div class="card panel"><h2>Hasil masking HSV</h2><div id="p_mask" class="kosong">Belum ada hasil</div></div>
+      <div class="card panel"><h2>Hasil analisis</h2><div id="p_hasil" class="kosong">Unggah citra untuk memulai</div></div>
+    </section>
+
+    <section class="card" id="grafik" style="margin-top:16px">
+      <h2>Persentase tiap tingkat kematangan</h2>
+      <div id="bars">{% for k in kelas %}
+        <div class="bar-row"><span>{{k.nama}}</span><div class="bar-track"><div class="bar" id="b_{{k.kunci}}" style="background:{{k.warna}}"></div></div><b id="v_{{k.kunci}}">0%</b></div>{% endfor %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2>Tahapan proses</h2>
+      <details><summary>Gaussian Filter: sebelum dan sesudah</summary>
+        <div class="pair"><figure><img id="t_asli" alt=""><figcaption>Sebelum (setelah resize)</figcaption></figure>
+        <figure><img id="t_gauss" alt=""><figcaption>Sesudah Gaussian</figcaption></figure></div></details>
+      <details><summary>Morfologi: sebelum dan sesudah</summary>
+        <div class="pair"><figure><img id="t_msebelum" alt=""><figcaption>Mask sebelum opening dan closing</figcaption></figure>
+        <figure><img id="t_msesudah" alt=""><figcaption>Mask sesudah opening dan closing</figcaption></figure></div></details>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const params = [...document.querySelectorAll('[data-param]')];
+let berkas = null, timer = null, ctrl = null;
+
+// Tema terang/gelap
+const root = document.documentElement;
+function setTema(t){root.dataset.theme=t;$('tema').textContent=t==='dark'?'Tema terang':'Tema gelap';try{localStorage.setItem('tema',t)}catch(e){}}
+let awal='light';try{awal=localStorage.getItem('tema')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}
+setTema(awal);
+$('tema').onclick=()=>setTema(root.dataset.theme==='dark'?'light':'dark');
+
+// Unggah: klik atau drag and drop
+const drop=$('drop');
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>pilih(ev.dataTransfer.files[0]));
+$('file').onchange=ev=>pilih(ev.target.files[0]);
+
+function pilih(f){
+  if(!f) return;
+  if(!/\.(jpe?g|png)$/i.test(f.name)) return tampilError('Format tidak didukung. Gunakan file JPG atau PNG.');
+  if(f.size>10*1024*1024) return tampilError('File terlalu besar. Maksimal 10 MB.');
+  berkas=f; $('nama').textContent=f.name+' ('+(f.size/1024).toFixed(0)+' KB)'; kirim();
+}
+params.forEach(el=>el.addEventListener('input',()=>{
+  $('o_'+el.id).textContent=el.value;
+  if(berkas){clearTimeout(timer);timer=setTimeout(kirim,350);}
+}));
+
+function tampilError(m){const e=$('err');e.textContent=m;e.style.display='block'}
+function sembunyiError(){$('err').style.display='none'}
+
+async function kirim(){
+  if(!berkas) return;
+  if(ctrl) ctrl.abort(); ctrl=new AbortController();
+  const fd=new FormData(); fd.append('citra',berkas);
+  params.forEach(el=>fd.append(el.id,el.value));
+  $('loading').style.display='block'; document.body.classList.add('sibuk'); sembunyiError();
+  try{
+    const r=await fetch('/analisis',{method:'POST',body:fd,signal:ctrl.signal});
+    let d={}; try{d=await r.json()}catch(e){}
+    if(!r.ok) throw new Error(d.error||'Terjadi kesalahan pada server.');
+    tampil(d);
+  }catch(e){
+    if(e.name==='AbortError') return;
+    tampilError(e.message||'Tidak dapat terhubung ke server.');
+  }
+  $('loading').style.display='none'; document.body.classList.remove('sibuk');
+}
+
+function tampil(d){
+  const g=d.gambar;
+  $('p_asli').className='';$('p_asli').innerHTML=`<img src="${g.asli}" alt="Citra asli">`;
+  $('p_mask').className='';$('p_mask').innerHTML=`<img src="${g.mask}" alt="Hasil masking HSV">`;
+  $('p_hasil').className='';
+  $('p_hasil').innerHTML=`<div class="status" style="background:${d.warna_status}">${d.status}</div>
+    <table>${d.persen.map(k=>`<tr><td><span class="sw" style="display:inline-block;vertical-align:middle;background:${k.warna}"></span> ${k.nama}</td><td>${k.persen.toFixed(2)}%</td></tr>`).join('')}</table>
+    <div class="waktu">Waktu proses: ${d.waktu_ms} ms${d.tak_terklasifikasi>0.05?` · di luar semua rentang: ${d.tak_terklasifikasi.toFixed(2)}%`:''}</div>`;
+  d.persen.forEach(k=>{$('b_'+k.kunci).style.width=k.persen+'%';$('v_'+k.kunci).textContent=k.persen.toFixed(1)+'%'});
+  $('t_asli').src=g.asli;$('t_gauss').src=g.gauss;$('t_msebelum').src=g.mask_sebelum;$('t_msesudah').src=g.mask;
+}
+</script>
+</body>
+</html>
